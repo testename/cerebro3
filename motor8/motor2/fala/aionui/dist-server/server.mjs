@@ -589942,15 +589942,28 @@ var init_RemoteAgentManager = __esm({
 import { existsSync as existsSync32 } from "node:fs";
 import { join as join33 } from "node:path";
 import { execSync as execSync3 } from "node:child_process";
-function getBinaryName() {
+function getAionClawBinaryName() {
+  return process.platform === "win32" ? "aion-claw.exe" : "aion-claw";
+}
+function getAionrsBinaryName() {
   return process.platform === "win32" ? "aionrs.exe" : "aionrs";
 }
 function resolveAionrsBinary() {
   const resourcesPath = process.resourcesPath;
+  const runtimeKey = `${process.platform}-${process.arch}`;
   if (resourcesPath) {
-    const runtimeKey = `${process.platform}-${process.arch}`;
-    const bundled = join33(resourcesPath, "bundled-aionrs", runtimeKey, getBinaryName());
-    if (existsSync32(bundled)) return bundled;
+    const bundledClaw = join33(resourcesPath, "bundled-aion-claw", runtimeKey, getAionClawBinaryName());
+    if (existsSync32(bundledClaw)) return bundledClaw;
+  }
+  try {
+    const cmd = process.platform === "win32" ? "where aion-claw" : "which aion-claw";
+    const result3 = execSync3(cmd, { encoding: "utf-8", timeout: 5e3 }).trim();
+    if (result3 && existsSync32(result3)) return result3;
+  } catch {
+  }
+  if (resourcesPath) {
+    const bundledAionrs = join33(resourcesPath, "bundled-aionrs", runtimeKey, getAionrsBinaryName());
+    if (existsSync32(bundledAionrs)) return bundledAionrs;
   }
   try {
     const cmd = process.platform === "win32" ? "where aionrs" : "which aionrs";
@@ -589959,6 +589972,20 @@ function resolveAionrsBinary() {
   } catch {
   }
   return null;
+}
+function detectAionrs() {
+  const binaryPath = resolveAionrsBinary();
+  if (!binaryPath) return { available: false };
+  const engine = binaryPath.includes("aion-claw") ? "aion-claw" : "aionrs";
+  try {
+    const version14 = execSync3(`"${binaryPath}" --version`, {
+      encoding: "utf-8",
+      timeout: 5e3
+    }).trim();
+    return { available: true, version: version14, path: binaryPath, engine };
+  } catch {
+    return { available: true, path: binaryPath, engine };
+  }
 }
 var init_binaryResolver = __esm({
   "src/process/agent/aionrs/binaryResolver.ts"() {
@@ -590056,6 +590083,10 @@ function buildProjectConfig(model, provider) {
     overrides.push('api_path = "/chat/completions"');
   }
   const baseUrl = model.baseUrl || "";
+  const strippedUrl = stripTrailingV1(baseUrl);
+  if (!overrides.includes('api_path = "/chat/completions"') && /\/v1\//.test(strippedUrl)) {
+    overrides.push('api_path = "/chat/completions"');
+  }
   if (baseUrl && isOpenAIHost(baseUrl)) {
     overrides.push('max_tokens_field = "max_completion_tokens"');
   }
@@ -590108,6 +590139,10 @@ var init_aionrs = __esm({
         if (!binaryPath) {
           throw new Error("aionrs binary not found");
         }
+        const engineInfo = detectAionrs();
+        console.log(
+          `[AionrsAgent] Engine: ${engineInfo.engine ?? "unknown"} | Version: ${engineInfo.version ?? "unknown"} | Path: ${binaryPath}`
+        );
         const { args: args2, env: env3, projectConfig } = buildSpawnConfig(this.options.model, {
           workspace: this.options.workspace,
           maxTokens: this.options.maxTokens,
@@ -590279,7 +590314,11 @@ ${this.options.presetRules}`
             });
             break;
           case "stream_end":
-            this.onStreamEvent({ type: "finish", data: event.usage ?? "", msg_id: event.msg_id });
+            this.onStreamEvent({
+              type: "finish",
+              data: event.usage ? { ...event.usage, cost_usd: event.cost_usd, cumulative_cost_usd: event.cumulative_cost_usd } : { cost_usd: event.cost_usd, cumulative_cost_usd: event.cumulative_cost_usd },
+              msg_id: event.msg_id
+            });
             this.activeMsgId = null;
             break;
           case "error":
@@ -590309,6 +590348,50 @@ ${this.options.presetRules}`
             break;
           case "pong":
             this._onPong?.();
+            break;
+          case "plan_ready":
+            this.onStreamEvent({
+              type: "plan",
+              data: {
+                steps: event.steps,
+                raw: event.raw,
+                sessionId: event.msg_id,
+                entries: event.steps.map((s7) => ({ content: s7, status: "pending" }))
+              },
+              msg_id: event.msg_id
+            });
+            break;
+          case "analytics_event":
+            this.onStreamEvent({
+              type: "analytics",
+              data: {
+                turns_completed: event.turns_completed,
+                total_input_tokens: event.total_input_tokens,
+                total_output_tokens: event.total_output_tokens,
+                total_cost_usd: event.total_cost_usd,
+                top_tools: event.top_tools,
+                model: event.model
+              },
+              msg_id: ""
+            });
+            break;
+          case "worker_done":
+            this.onStreamEvent({
+              type: "worker_done",
+              data: { task_id: event.task_id, result: event.result },
+              msg_id: ""
+            });
+            break;
+          case "oauth_required":
+            this.onStreamEvent({
+              type: "oauth_required",
+              data: {
+                server_name: event.server_name,
+                auth_url: event.auth_url,
+                state: event.state
+              },
+              msg_id: ""
+            });
             break;
         }
       }
@@ -590380,6 +590463,12 @@ ${this.options.presetRules}`
       }
       setMode(mode2) {
         this.sendCommand({ type: "set_mode", mode: mode2 });
+      }
+      approvePlan(msgId) {
+        this.sendCommand({ type: "approve_plan", msg_id: msgId });
+      }
+      rejectPlan(msgId, feedback) {
+        this.sendCommand({ type: "reject_plan", msg_id: msgId, feedback });
       }
       ping() {
         this.sendCommand({ type: "ping" });
@@ -590790,18 +590879,24 @@ var init_AionrsManager = __esm({
         });
       }
       saveContextUsage(data2) {
-        if (!data2 || typeof data2 !== "object" || !("input_tokens" in data2)) return;
+        if (!data2 || typeof data2 !== "object") return;
         const usage = data2;
         const totalTokens = (usage.input_tokens || 0) + (usage.output_tokens || 0);
-        if (totalTokens <= 0) return;
+        const costUsd = usage.cost_usd;
+        const cumulativeCostUsd = usage.cumulative_cost_usd;
+        if (totalTokens <= 0 && costUsd == null) return;
         void (async () => {
           try {
             const db = await getDatabase();
             const result3 = db.getConversation(this.conversation_id);
             if (result3.success && result3.data && result3.data.type === "aionrs") {
               const conversation2 = result3.data;
+              const lastTokenUsage = {};
+              if (totalTokens > 0) lastTokenUsage.totalTokens = totalTokens;
+              if (costUsd != null) lastTokenUsage.costUsd = costUsd;
+              if (cumulativeCostUsd != null) lastTokenUsage.cumulativeCostUsd = cumulativeCostUsd;
               db.updateConversation(this.conversation_id, {
-                extra: { ...conversation2.extra, lastTokenUsage: { totalTokens } }
+                extra: { ...conversation2.extra, lastTokenUsage }
               });
             }
           } catch {
@@ -843090,7 +843185,6 @@ init_platformConstants();
 function normalizeNewApiBaseUrl(baseUrl, authType) {
   if (!baseUrl) return baseUrl;
   const rootUrl = baseUrl.replace(/\/+$/, "").replace(/\/v1$/, "").replace(/\/v1beta$/, "");
-  if (rootUrl.includes("localhost:1106/modelfarm")) return rootUrl;
   switch (authType) {
     case AuthType2.USE_OPENAI:
       return `${rootUrl}/v1`;

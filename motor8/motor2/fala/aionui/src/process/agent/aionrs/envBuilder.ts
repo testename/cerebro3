@@ -152,6 +152,11 @@ export function buildSpawnConfig(
  * - Gemini's OpenAI-compatible endpoint already includes version in the base URL
  *   (`/v1beta/openai`), so we override api_path to `/chat/completions` to avoid
  *   the default `/v1/chat/completions` which would produce a 404.
+ * - URLs that embed `/v1/` as an intermediate path segment (e.g.
+ *   `https://opengateway.gitlawb.com/v1/xiaomi-mimo`) also need this override,
+ *   because aionrs appends `/v1/chat/completions` by default, producing a double
+ *   `/v1` path: `…/xiaomi-mimo/v1/chat/completions` instead of the correct
+ *   `…/xiaomi-mimo/chat/completions`.
  * - OpenAI official API requires `max_completion_tokens` instead of `max_tokens`
  *   for newer models (gpt-5.x, o-series, etc.).
  */
@@ -166,9 +171,19 @@ function buildProjectConfig(model: TProviderWithModel, provider: AionrsProvider)
     overrides.push('api_path = "/chat/completions"');
   }
 
+  const baseUrl = model.baseUrl || '';
+
+  // If the base URL still has /v1/ as an intermediate path segment after stripping
+  // the trailing /v1 (e.g. https://opengateway.gitlawb.com/v1/xiaomi-mimo),
+  // aionrs would produce a double /v1 prefix. Override api_path to call
+  // /chat/completions directly relative to the provided base URL.
+  const strippedUrl = stripTrailingV1(baseUrl);
+  if (!overrides.includes('api_path = "/chat/completions"') && /\/v1\//.test(strippedUrl)) {
+    overrides.push('api_path = "/chat/completions"');
+  }
+
   // OpenAI official API needs max_completion_tokens for newer models.
   // Only apply when the host is actually OpenAI (not Gemini or other providers).
-  const baseUrl = model.baseUrl || '';
   if (baseUrl && isOpenAIHost(baseUrl)) {
     overrides.push('max_tokens_field = "max_completion_tokens"');
   }
