@@ -1,0 +1,335 @@
+================================================================================
+  AIONUI — GUIA DE SETUP COMPLETO E AUDITADO
+  Versão: 1.0 — Auditada e testada em 10 de Maio de 2026
+  Base: MIGRATION_LOG.txt + correções descobertas em sessão real
+================================================================================
+
+PRÉ-ANÁLISE — BUGS E EDGE CASES DESCOBERTOS (leia antes de tudo)
+================================================================================
+
+PROBLEMA CRÍTICO #1 — start-dev.sh TEM PATH HARDCODED
+  Arquivo: motor8/motor2/fala/aionui/start-dev.sh, linha 2
+  Conteúdo real do arquivo:
+    AIONUI_DIR="/home/runner/workspace/motor8/motor2/fala/aionui"
+  Impacto: O servidor SÓ funciona se o repositório estiver em
+    /home/runner/workspace/ (raiz do workspace Replit)
+  Solução: SEMPRE clonar com "git clone <url> ." (ponto no final)
+    O ponto garante que clone vai para a raiz, não para subdiretório
+
+PROBLEMA CRÍTICO #2 — Workflow do .replit TAMBÉM tem PATH hardcoded
+  Arquivo: .replit, seção [[workflows.workflow]]
+  Conteúdo real:
+    args = "bash /home/runner/workspace/motor8/motor2/fala/aionui/start-dev.sh"
+  Impacto: O mesmo — só funciona na raiz do workspace
+  Solução: Mesma — clone sempre na raiz
+
+PROBLEMA #3 — bun install --no-save causa abort via husky
+  O que acontece: husky tenta configurar git hooks, falha com
+    ".git can't be found", retorna exit code não-zero, abortando o install
+  Causa: --no-save é flag do npm (não do bun), e sem HUSKY=0
+    o script de lifecycle do husky aborta tudo
+  Solução: HUSKY=0 bun install (usado no setup.sh corrigido)
+
+PROBLEMA #4 — keytar sempre falha (comportamento esperado, não é erro)
+  O que acontece: keytar precisa de libsecret (biblioteca do GNOME Desktop)
+    que não existe no ambiente Replit/NixOS para servidor web
+  Impacto: ZERO — keytar é módulo do Electron Desktop, não do Web Server
+  Como confirmado: postinstall.js tem try-catch que captura o erro e
+    continua com exit code 0. better-sqlite3 compila com sucesso.
+
+PROBLEMA #5 — pnpm não existe em Replit novo
+  O que acontece: workflows de mockup-sandbox, api-server e aionui-app
+    falham com "pnpm: command not found"
+  Impacto: ZERO no AionUI principal — esses 3 workflows são ferramentas
+    internas de desenvolvimento deste Replit, não do AionUI
+  O AionUI usa: bash start-dev.sh (sem pnpm)
+
+EDGE CASE #1 — Banco de dados é criado automaticamente
+  Caminho: ~/.aionui-server/aionui/aionui.db
+  O servidor cria o diretório e banco na primeira execução
+  Nenhuma ação necessária
+
+EDGE CASE #2 — out/renderer/ NÃO está no repositório
+  Motivo: gitignored (gerado pelo build)
+  Consequência: sem build, servidor sobe mas mostra erro no console:
+    "[WebUI] No renderer build found, proxying to Vite dev server"
+  Solução: bun run build:renderer:web (passo 3 do setup)
+
+EDGE CASE #3 — node_modules/ NÃO está no repositório
+  Motivo: gitignored
+  Consequência: servidor falha ao tentar importar módulos
+  Solução: HUSKY=0 bun install (passo 2 do setup)
+
+================================================================================
+PASSO A PASSO COMPLETO — DO ZERO AO 100% FUNCIONAL
+================================================================================
+
+REQUISITO: Um Replit em branco (qualquer tipo — Node.js, Blank, etc.)
+  O repositório e todas as configurações são fornecidos pelo próprio clone.
+
+--------------------------------------------------------------------------------
+PASSO 1 — CLONAR O REPOSITÓRIO NA RAIZ DO WORKSPACE
+--------------------------------------------------------------------------------
+
+  No Shell do Replit, executar:
+
+    git clone <URL_DO_REPOSITORIO> .
+
+  ATENÇÃO: O ponto "." no final é OBRIGATÓRIO.
+  Sem o ponto, cria subdiretório e start-dev.sh quebra (PATH hardcoded).
+
+  O que acontece após o clone:
+    - .replit vai para a raiz → Replit lê e ativa os módulos (bun-1.3, etc.)
+    - Workflow AionUI fica configurado automaticamente
+    - Módulos NixOS (python-3.11, bun-1.3, rust-stable, nodejs-22) ativados
+
+  Verificar que deu certo:
+    ls motor8/motor2/fala/aionui/
+    → deve mostrar: bin/ dist-server/ mcp-servers/ package.json start-dev.sh ...
+
+--------------------------------------------------------------------------------
+PASSO 2 — VERIFICAR QUE BUN ESTÁ DISPONÍVEL
+--------------------------------------------------------------------------------
+
+  No Shell:
+    bun --version
+
+  Resultado esperado: 1.3.x
+  Se "command not found": o .replit não foi lido. Verifique se clonou na raiz.
+
+--------------------------------------------------------------------------------
+PASSO 3 — RODAR O SCRIPT DE SETUP
+--------------------------------------------------------------------------------
+
+  No Shell:
+    bash setup.sh
+
+  O que o script faz (nesta ordem):
+    1. Verifica que o diretório motor8/motor2/fala/aionui/ existe
+    2. Verifica que bun está disponível
+    3. HUSKY=0 bun install
+       - Instala ~1967 pacotes
+       - better-sqlite3 compila com sucesso (módulo crítico)
+       - keytar FALHA (esperado — aviso no console, não é erro)
+       - husky pulado (HUSKY=0 skip install)
+       - bun install termina com exit code 0
+    4. bun run build:renderer:web
+       - Compila o frontend React (~45-60 segundos)
+       - Gera out/renderer/index.html e assets/
+    5. Verifica que out/renderer/index.html existe
+
+  Resultado esperado no final:
+    ✅ Dependências instaladas.
+    ✅ Frontend compilado em out/renderer/
+    ✅ Build verificado: out/renderer/index.html existe.
+    ============================================================
+      SETUP CONCLUÍDO (80%)
+
+  Avisos que aparecem e são normais (NÃO são erros):
+    ⨯ Package libsecret-1 was not found → keytar (esperado, ignorar)
+    Postinstall failed: Command failed → capturado pelo try-catch (esperado)
+    HUSKY=0 skip install → correto, husky desabilitado
+    Some chunks are larger than 1500 kB → aviso de tamanho do Vite (inofensivo)
+
+--------------------------------------------------------------------------------
+PASSO 4 — PEDIR AO REPLIT AGENT PARA COMPLETAR O SETUP (20%)
+--------------------------------------------------------------------------------
+
+  No chat do Replit Agent do NOVO Replit, enviar EXATAMENTE esta mensagem:
+
+  ─────────────────────────────────────────────────────
+  Conecte as 4 integrações de IA (OpenAI, Anthropic,
+  Gemini, OpenRouter) e configure e inicie o workflow
+  AionUI para rodar o comando:
+  bash /home/runner/workspace/motor8/motor2/fala/aionui/start-dev.sh
+  na porta 3000
+  ─────────────────────────────────────────────────────
+
+  O que o agente faz:
+    - addIntegration("blueprint:javascript_openai_ai_integrations")
+    - addIntegration("blueprint:javascript_anthropic_ai_integrations")
+    - addIntegration("blueprint:javascript_gemini_ai_integrations")
+    - addIntegration("blueprint:javascript_openrouter_ai_integrations")
+    - Configura workflow AionUI no .replit
+    - Inicia o servidor na porta 3000
+
+  Variáveis injetadas automaticamente pelas integrações:
+    AI_INTEGRATIONS_OPENAI_BASE_URL
+    AI_INTEGRATIONS_OPENAI_API_KEY
+    AI_INTEGRATIONS_ANTHROPIC_BASE_URL
+    AI_INTEGRATIONS_ANTHROPIC_API_KEY
+    AI_INTEGRATIONS_GEMINI_BASE_URL
+    AI_INTEGRATIONS_GEMINI_API_KEY
+    AI_INTEGRATIONS_OPENROUTER_BASE_URL
+    AI_INTEGRATIONS_OPENROUTER_API_KEY
+
+--------------------------------------------------------------------------------
+PASSO 5 — VERIFICAÇÃO REAL (provas concretas, não suposições)
+--------------------------------------------------------------------------------
+
+  VERIFICAÇÃO 1 — Servidor respondendo:
+    curl -o /dev/null -w "%{http_code}" http://localhost:3000/
+    Resultado esperado: 200
+
+  VERIFICAÇÃO 2 — API de auth respondendo:
+    curl http://localhost:3000/api/auth/user
+    Resultado esperado: HTTP 403 (correto — requer JWT)
+
+  VERIFICAÇÃO 3 — Logs do servidor confirmam providers e MCP:
+    Verificar no console do workflow os logs:
+    [Replit AI] Providers ready: Replit AI · OpenAI, Replit AI · Anthropic,
+                                  Replit AI · Gemini, Replit AI · OpenRouter
+    [Replit MCP] Servers ready: executor-mcp, workflow-mcp,
+                                  multiagent-mcp, registry-mcp
+
+  VERIFICAÇÃO 4 — Login funciona:
+    Abrir http://localhost:3000
+    Username: admin
+    Password: 1Aj55VxNvvNb
+    Resultado esperado: interface do AionUI carrega
+
+  VERIFICAÇÃO 5 — IA responde:
+    Criar conversa, enviar mensagem simples ("olá")
+    Resultado esperado: resposta do modelo ativo
+
+================================================================================
+ESTADO 100% FUNCIONAL — O QUE DEVE ESTAR ATIVO
+================================================================================
+
+  SERVIDOR:
+    ✅ Bun + Express rodando na porta 3000
+    ✅ Frontend React servido de out/renderer/
+    ✅ SQLite criado em ~/.aionui-server/aionui/aionui.db
+    ✅ JWT auth funcionando
+
+  PROVEDORES DE IA (4 ativos):
+    ✅ Replit AI · OpenAI
+         Modelos: gpt-4.1, gpt-4.1-mini, gpt-4.1-nano, gpt-4o, o4-mini, o3
+         Default: gpt-4.1
+    ✅ Replit AI · Anthropic
+         Modelos: claude-haiku-4-5, claude-sonnet-4-5, claude-opus-4-5
+         Default: claude-haiku-4-5
+    ✅ Replit AI · Gemini
+         Modelos: gemini-2.5-flash, gemini-2.5-pro
+         Default: gemini-2.5-flash
+    ✅ Replit AI · OpenRouter
+         Modelos: llama-3.3-70b, grok-3, mistral-large, deepseek-v3 e outros
+         Default: meta-llama/llama-3.3-70b-instruct
+
+  SERVIDORES MCP (15 ferramentas no total):
+    ✅ executor-mcp    → run_shell, read_file, write_file, list_directory
+    ✅ workflow-mcp    → create_workflow, list_workflows, run_workflow, delete_workflow
+    ✅ multiagent-mcp  → ask_openai, ask_anthropic, ask_gemini, ask_best
+    ✅ registry-mcp    → list_all_capabilities, suggest_for_task, get_server_status
+
+  CREDENCIAIS ADMIN:
+    URL:      http://localhost:3000
+    Username: admin
+    Password: 1Aj55VxNvvNb
+
+================================================================================
+ARQUITETURA TÉCNICA COMPLETA
+================================================================================
+
+  [Browser / Preview Pane]
+       |
+       | HTTP / WebSocket (porta 3000)
+       |
+  [dist-server/server.mjs — Bun + Express]  ← PRÉ-COMPILADO (no repo)
+       |
+       +-- Serve out/renderer/ (React — GERADO pelo setup.sh)
+       +-- REST API (/api/*)
+       +-- WebSocket Bridge (JWT auth)
+       +-- initReplitProviders.ts → lê AI_INTEGRATIONS_* vars → seed providers + MCP
+       +-- AionrsManager → injeta MCPs em cada task
+       |
+       | spawn stdin/stdout JSON-RPC
+       |
+  [bin/aionrs — JS (substitui binário Rust)]  ← PRÉ-COMPILADO (no repo)
+       |
+       +-- McpClient → gerencia 4 servidores MCP via stdio
+       |
+       +-- [executor-mcp]   [workflow-mcp]   [multiagent-mcp]   [registry-mcp]
+           (mcp-servers/{name}/index.mjs via subprocess Bun)
+
+  [SQLite]
+    ~/.aionui-server/aionui/aionui.db  ← CRIADO automaticamente na 1ª execução
+
+================================================================================
+ARQUIVOS CRÍTICOS — O QUE JÁ EXISTE NO REPO VS O QUE PRECISA SER GERADO
+================================================================================
+
+  JÁ EXISTE NO REPOSITÓRIO (não precisa fazer nada):
+    dist-server/server.mjs          — servidor compilado
+    dist-server/gemini.js           — módulo Gemini
+    dist-server/skills/             — skills do servidor
+    dist-server/wasm/               — WebAssembly modules
+    bin/aionrs                      — motor AI/MCP (JS, substitui Rust)
+    mcp-servers/executor/index.mjs  — ferramentas shell/filesystem
+    mcp-servers/workflow/index.mjs  — gerenciamento de workflows
+    mcp-servers/multiagent/index.mjs— consulta a múltiplos modelos
+    mcp-servers/registry/index.mjs  — registro de capacidades
+    mcp-servers/shared/mcpBase.mjs  — base JSON-RPC 2.0 stdio
+    setup.sh                        — script de setup (este guia)
+    .replit                         — configuração do Replit
+
+  PRECISA SER GERADO PELO SETUP (setup.sh cuida disso):
+    node_modules/   — HUSKY=0 bun install (~1967 pacotes, ~3-4 min)
+    out/renderer/   — bun run build:renderer:web (~45-60 segundos)
+
+  CRIADO AUTOMATICAMENTE NA 1ª EXECUÇÃO DO SERVIDOR:
+    ~/.aionui-server/aionui/aionui.db  — banco SQLite
+
+================================================================================
+REFERÊNCIA DE ERROS — O QUE SIGNIFICA CADA UM
+================================================================================
+
+  ERRO: "No AI integration env vars found, skipping provider seed."
+  CAUSA: Integrações de IA não conectadas (Passo 4 não feito)
+  SOLUÇÃO: Pedir ao agente para conectar as 4 integrações
+
+  ERRO: "No renderer build found, proxying to Vite dev server at http://localhost:5173"
+  CAUSA: out/renderer/ não existe (Passo 3 não feito ou build falhou)
+  SOLUÇÃO: Rodar bun run build:renderer:web no diretório do aionui
+
+  ERRO: "pnpm: command not found"
+  CAUSA: Workflows de mockup-sandbox/api-server/aionui-app tentando usar pnpm
+  IMPACTO: ZERO — esses workflows não afetam o AionUI principal
+  SOLUÇÃO: Ignorar completamente
+
+  ERRO: "Package libsecret-1 was not found"
+  CAUSA: keytar tentando compilar para Electron (não necessário para web)
+  IMPACTO: ZERO — capturado pelo try-catch do postinstall.js
+  SOLUÇÃO: Ignorar completamente
+
+  ERRO: "bun: command not found"
+  CAUSA: .replit não está na raiz do workspace (clone foi para subdiretório)
+  SOLUÇÃO: Clonar novamente com "git clone <url> ." (com o ponto)
+
+  ERRO: servidor não responde na porta 3000
+  CAUSA 1: Workflow AionUI não configurado ou não iniciado → pedir ao agente
+  CAUSA 2: start-dev.sh não encontra o diretório → confirmar clone na raiz
+  CAUSA 3: Integrações não adicionadas → servidor sobe mas providers = 0
+
+================================================================================
+DIFERENÇA ENTRE ESTE GUIA E O MIGRATION_LOG.txt
+================================================================================
+
+  MIGRATION_LOG.txt:
+    - Registro histórico do que foi feito na sessão de migração original
+    - Usa "bun install --no-save" (problemático via script — husky falha)
+    - Não menciona a restrição de clone na raiz (PATH hardcoded)
+    - Não menciona que pnpm errors são inofensivos
+    - Não tem guia de troubleshooting
+
+  ESTE GUIA (GUIA_SETUP_COMPLETO.txt):
+    - Guia prospectivo para reproduzir em qualquer Replit novo
+    - Usa "HUSKY=0 bun install" (testado e funcionando)
+    - Documenta a restrição OBRIGATÓRIA de clone na raiz
+    - Explica cada erro que pode aparecer e seu impacto real
+    - Inclui verificações reais (curl, logs) para confirmar funcionamento
+    - Auditado com testes reais — não assumido
+
+================================================================================
+  FIM DO GUIA
+================================================================================

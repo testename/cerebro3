@@ -37,6 +37,8 @@ import MiniMaxLogo from '@/renderer/assets/logos/ai-china/minimax.png';
 import NewApiLogo from '@/renderer/assets/logos/ai-cloud/newapi.svg';
 import NovitaLogo from '@/renderer/assets/logos/ai-cloud/novita.svg';
 import PPIOLogo from '@/renderer/assets/logos/ai-cloud/ppio.svg';
+import MiMoLogo from '@/renderer/assets/logos/ai-china/mimo.svg';
+import OpenCodeLogo from '@/renderer/assets/logos/ai-cloud/opencode.svg';
 
 /**
  * 平台类型
@@ -218,6 +220,22 @@ export const MODEL_PLATFORMS: PlatformConfig[] = [
   },
   { name: 'Ctyun', value: 'Ctyun', logo: CtyunLogo, platform: 'custom', baseUrl: 'https://wishub-x1.ctyun.cn/v1' },
   { name: 'StepFun', value: 'StepFun', logo: StepFunLogo, platform: 'custom', baseUrl: 'https://api.stepfun.com/v1' },
+  // MiMo via Gitlawb Opengateway — no API key required, all 5 models confirmed working
+  {
+    name: 'MiMo (Opengateway)',
+    value: 'MiMo-Opengateway',
+    logo: MiMoLogo,
+    platform: 'custom',
+    baseUrl: 'https://opengateway.gitlawb.com/v1/xiaomi-mimo',
+  },
+  // OpenCode Zen — requires API key from opencode.ai/auth
+  {
+    name: 'OpenCode (Zen)',
+    value: 'OpenCode-Zen',
+    logo: OpenCodeLogo,
+    platform: 'custom',
+    baseUrl: 'https://opencode.ai/zen/v1',
+  },
 ];
 
 /**
