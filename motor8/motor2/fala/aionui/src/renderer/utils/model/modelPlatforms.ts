@@ -220,7 +220,8 @@ export const MODEL_PLATFORMS: PlatformConfig[] = [
   },
   { name: 'Ctyun', value: 'Ctyun', logo: CtyunLogo, platform: 'custom', baseUrl: 'https://wishub-x1.ctyun.cn/v1' },
   { name: 'StepFun', value: 'StepFun', logo: StepFunLogo, platform: 'custom', baseUrl: 'https://api.stepfun.com/v1' },
-  // MiMo via Gitlawb Opengateway — no API key required, all 5 models confirmed working
+  // MiMo via Gitlawb Opengateway — no API key required
+  // Real models (confirmed via /v1/models): mimo-v2.5, mimo-v2.5-pro, mimo-v2-flash, mimo-v2-omni, mimo-v2-pro
   {
     name: 'MiMo (Opengateway)',
     value: 'MiMo-Opengateway',
@@ -229,6 +230,7 @@ export const MODEL_PLATFORMS: PlatformConfig[] = [
     baseUrl: 'https://opengateway.gitlawb.com/v1/xiaomi-mimo',
   },
   // OpenCode Zen — requires API key from opencode.ai/auth
+  // Free models: deepseek-v4-flash-free, qwen3.6-plus-free, minimax-m2.5-free, ring-2.6-1t-free, trinity-large-preview-free, nemotron-3-super-free
   {
     name: 'OpenCode (Zen)',
     value: 'OpenCode-Zen',
