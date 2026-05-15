@@ -15,6 +15,9 @@ pub enum Provider {
     OpenAi,
     Bedrock,
     Vertex,
+    /// Xiaomi Mimo — OpenAI-compatible, free, no real auth required.
+    /// Endpoint: https://opengateway.gitlawb.com/v1/xiaomi-mimo/chat/completions
+    Mimo,
 }
 
 impl Provider {
@@ -24,6 +27,7 @@ impl Provider {
             "openai" => Some(Self::OpenAi),
             "bedrock" => Some(Self::Bedrock),
             "vertex" => Some(Self::Vertex),
+            "mimo" => Some(Self::Mimo),
             _ => None,
         }
     }

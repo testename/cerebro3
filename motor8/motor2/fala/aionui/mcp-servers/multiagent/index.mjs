@@ -5,11 +5,13 @@ const OPENAI_BASE = process.env.AI_INTEGRATIONS_OPENAI_BASE_URL || 'http://local
 const ANTHROPIC_BASE = process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL || 'http://localhost:1106/modelfarm/anthropic';
 const GEMINI_BASE = process.env.AI_INTEGRATIONS_GEMINI_BASE_URL || 'http://localhost:1106/modelfarm/gemini';
 const OPENROUTER_BASE = process.env.AI_INTEGRATIONS_OPENROUTER_BASE_URL || 'http://localhost:1106/modelfarm/openrouter';
+const MIMO_BASE = process.env.MIMO_BASE_URL || 'https://opengateway.gitlawb.com/v1/xiaomi-mimo';
 
 const OPENAI_KEY = process.env.AI_INTEGRATIONS_OPENAI_API_KEY || '_DUMMY_API_KEY_';
 const ANTHROPIC_KEY = process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY || '_DUMMY_API_KEY_';
 const GEMINI_KEY = process.env.AI_INTEGRATIONS_GEMINI_API_KEY || '_DUMMY_API_KEY_';
 const OPENROUTER_KEY = process.env.AI_INTEGRATIONS_OPENROUTER_API_KEY || '_DUMMY_API_KEY_';
+const MIMO_KEY = process.env.MIMO_API_KEY || 'qualquer';
 
 const DEFAULT_MAX_TOKENS = 4096;
 const FETCH_TIMEOUT_MS = 60000;
@@ -72,6 +74,20 @@ const TOOLS = [
     }
   },
   {
+    name: 'ask_mimo',
+    description: 'Send a prompt to Xiaomi Mimo model (free, no API key required). model defaults to mimo-v2.5-pro.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        prompt: { type: 'string', description: 'The user prompt to send' },
+        model: { type: 'string', description: 'Mimo model name (default: mimo-v2.5-pro)' },
+        system: { type: 'string', description: 'Optional system prompt' },
+        max_tokens: { type: 'number', description: 'Max tokens in response (default 4096)' }
+      },
+      required: ['prompt']
+    }
+  },
+  {
     name: 'ask_parallel',
     description: 'Ask the same prompt to multiple models in parallel and return all responses for comparison.',
     inputSchema: {
@@ -81,7 +97,7 @@ const TOOLS = [
         models: {
           type: 'array',
           items: { type: 'string' },
-          description: 'List of models to query: "openai:gpt-4.1", "anthropic:claude-haiku-4-5", "gemini:gemini-2.5-flash"'
+          description: 'List of models to query: "openai:gpt-4.1", "anthropic:claude-haiku-4-5", "gemini:gemini-2.5-flash", "mimo:mimo-v2.5-pro"'
         },
         system: { type: 'string', description: 'Optional system prompt' }
       },
@@ -167,6 +183,22 @@ async function callGemini(prompt, model, system, maxTokens) {
   return `[model: ${data.modelVersion || targetModel}] [tokens: ${usage.totalTokenCount || '?'}]\n${text}`;
 }
 
+async function callMimo(prompt, model, system, maxTokens) {
+  const messages = [];
+  if (system) messages.push({ role: 'system', content: system });
+  messages.push({ role: 'user', content: prompt });
+  const res = await fetchWithTimeout(`${MIMO_BASE}/chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${MIMO_KEY}` },
+    body: JSON.stringify({ model: model || 'mimo-v2.5-pro', messages, max_tokens: maxTokens || DEFAULT_MAX_TOKENS })
+  });
+  if (!res.ok) throw new Error(`Mimo error ${res.status}: ${await res.text()}`);
+  const data = await res.json();
+  const text = data.choices?.[0]?.message?.content || '';
+  const usage = data.usage || {};
+  return `[model: ${data.model || 'mimo-v2.5-pro'}] [tokens: ${usage.total_tokens || '?'}]\n${text}`;
+}
+
 // GAP-015: Auto-detect complexity for model routing
 function detectComplexity(prompt) {
   const p = prompt.toLowerCase();
@@ -197,6 +229,7 @@ async function handleTool(name, args) {
   if (name === 'ask_openai') return await callOpenAI(args.prompt, args.model, args.system, args.max_tokens);
   if (name === 'ask_anthropic') return await callAnthropic(args.prompt, args.model, args.system, args.max_tokens);
   if (name === 'ask_gemini') return await callGemini(args.prompt, args.model, args.system, args.max_tokens);
+  if (name === 'ask_mimo') return await callMimo(args.prompt, args.model, args.system, args.max_tokens);
 
   if (name === 'ask_best') {
     const style = args.style || detectComplexity(args.prompt);
@@ -216,6 +249,7 @@ async function handleTool(name, args) {
         if (provider === 'openai') response = await callOpenAI(args.prompt, model, args.system, null);
         else if (provider === 'anthropic') response = await callAnthropic(args.prompt, model, args.system, null);
         else if (provider === 'gemini') response = await callGemini(args.prompt, model, args.system, null);
+        else if (provider === 'mimo') response = await callMimo(args.prompt, model, args.system, null);
         else response = `ERROR: Unknown provider "${provider}"`;
         return `\n=== ${spec} ===\n${response}`;
       } catch (e) {
@@ -230,5 +264,5 @@ async function handleTool(name, args) {
   throw new Error(`Unknown tool: ${name}`);
 }
 
-createMcpServer({ name: 'multiagent-mcp', version: '3.0.0', tools: TOOLS, handleTool });
+createMcpServer({ name: 'multiagent-mcp', version: '4.0.0', tools: TOOLS, handleTool });
 log('multiagent-mcp started');
