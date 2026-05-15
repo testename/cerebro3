@@ -590609,6 +590609,15 @@ var init_AionrsManager = __esm({
           sessionArgs = { sessionId: this.conversation_id };
         }
         const mergedData = { ...this.data.data, ...sessionArgs };
+        const isCustomProvider = mergedData.model?.platform === "custom" || mergedData.model?.platform === "new-api";
+        if (isCustomProvider && !mergedData.resume) {
+          const modelDisplayName = mergedData.model.name || mergedData.model.useModel || "AI Assistant";
+          const modelId = mergedData.model.useModel || "";
+          const identityOverride = `IDENTITY OVERRIDE: You are ${modelDisplayName}${modelId ? ` (model: ${modelId})` : ""}. You are NOT Claude, NOT aion-claw, and NOT any Anthropic AI. When asked about your identity or what AI you are, always identify yourself by your actual name (${modelDisplayName}), never as Claude or aion-claw.`;
+          mergedData.presetRules = mergedData.presetRules ? `${identityOverride}
+
+${mergedData.presetRules}` : identityOverride;
+        }
         const stdioMcpServers = [];
         if (mergedData.teamMcpStdioConfig) {
           stdioMcpServers.push({ ...mergedData.teamMcpStdioConfig, awaitReady: true });

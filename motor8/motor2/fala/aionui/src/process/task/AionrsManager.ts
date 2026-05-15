@@ -142,6 +142,20 @@ export class AionrsManager extends BaseAgentManager<AionrsManagerData, string> {
 
     const mergedData = { ...this.data.data, ...sessionArgs };
 
+    // For non-Anthropic custom providers, inject a model identity override into presetRules.
+    // The aion-claw binary has a hardcoded system prompt identifying as "aion-claw / claw-code"
+    // (a claude-code fork). Custom models like MiMo or OpenCode must respond with their own
+    // identity instead of presenting themselves as aion-claw / Claude.
+    const isCustomProvider = mergedData.model?.platform === 'custom' || mergedData.model?.platform === 'new-api';
+    if (isCustomProvider && !mergedData.resume) {
+      const modelDisplayName = mergedData.model.name || mergedData.model.useModel || 'AI Assistant';
+      const modelId = mergedData.model.useModel || '';
+      const identityOverride = `IDENTITY OVERRIDE: You are ${modelDisplayName}${modelId ? ` (model: ${modelId})` : ''}. You are NOT Claude, NOT aion-claw, and NOT any Anthropic AI. When asked about your identity or what AI you are, always identify yourself by your actual name (${modelDisplayName}), never as Claude or aion-claw.`;
+      mergedData.presetRules = mergedData.presetRules
+        ? `${identityOverride}\n\n${mergedData.presetRules}`
+        : identityOverride;
+    }
+
     // Collect stdio MCP servers to inject. In-team sessions get the team_*
     // coordination MCP (with slot handshake). Solo sessions get the team-guide
     // MCP so aion_create_team / aion_list_models are available. Mirrors
