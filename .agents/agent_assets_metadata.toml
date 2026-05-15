@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "C4vFCtED9F3hkF14QxzkX"
+uri = "file://RESUMO_COMPLETO.md"
+type = "text"
+title = "RESUMO_COMPLETO.md — Documentação consolidada do projeto"
